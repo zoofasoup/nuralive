@@ -18,7 +18,7 @@ export default function TutorialPage() {
       <Link href="/" aria-label="Beranda NurAlive" className="mx-auto block w-fit">
         <Logo />
       </Link>
-      <h1 className="font-display mt-5 text-center text-2xl font-bold text-ink">Cara minumnya</h1>
+      <h1 className="font-display mt-5 text-center text-[1.75rem] font-bold leading-tight tracking-[-0.02em] text-ink">Cara minumnya</h1>
       <p className="mt-1 text-center text-ink-soft">Pilih produk yang kamu punya.</p>
       <TutorialPlayer />
       <p className="mt-6 text-center text-sm text-ink-soft">
