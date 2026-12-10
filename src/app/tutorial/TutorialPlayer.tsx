@@ -48,7 +48,7 @@ export default function TutorialPlayer() {
   // Geser pil dengan jari. pos = posisi pil dalam satuan tab (0 sampai 2), null kalau tidak digeser.
   const [drag, setDrag] = useState<number | null>(null);
   const pill = useRef<HTMLSpanElement>(null);
-  const gesture = useRef<{ x: number; from: number; step: number; moved: boolean; lastX: number; lastT: number; speed: number } | null>(null);
+  const gesture = useRef<{ x: number; from: number; step: number; moved: boolean; pos: number; lastX: number; lastT: number; speed: number } | null>(null);
   const swiped = useRef(false);
   const pos = drag ?? index;
   const near = Math.min(VIDEOS.length - 1, Math.max(0, Math.round(pos)));
@@ -59,12 +59,14 @@ export default function TutorialPlayer() {
     const track = e.currentTarget.getBoundingClientRect();
     const live = pill.current!.getBoundingClientRect();
     // Mulai dari posisi pil di layar saat ini, jadi bisa ditangkap di tengah animasi.
-    gesture.current = { x: e.clientX, from: (live.left - track.left - 4) / live.width, step: live.width, moved: false, lastX: e.clientX, lastT: e.timeStamp, speed: 0 };
+    gesture.current = { x: e.clientX, from: (live.left - track.left - 4) / live.width, step: live.width, moved: false, pos: 0, lastX: e.clientX, lastT: e.timeStamp, speed: 0 };
   }
 
   function move(e: React.PointerEvent<HTMLDivElement>) {
     const g = gesture.current;
     if (!g) return;
+    // Tombol mouse sudah dilepas di luar halaman, jadi pointerup tidak pernah datang.
+    if (e.pointerType === "mouse" && e.buttons === 0) return finish(e.timeStamp);
     if (!g.moved) {
       if (Math.abs(e.clientX - g.x) < 6) return; // masih dianggap ketukan
       g.moved = true;
@@ -74,25 +76,30 @@ export default function TutorialPlayer() {
     if (dt > 0) g.speed = (e.clientX - g.lastX) / dt;
     g.lastX = e.clientX;
     g.lastT = e.timeStamp;
-    let next = g.from + (e.clientX - g.x) / g.step;
-    // Di ujung, pil menahan, tidak berhenti mendadak.
-    const max = VIDEOS.length - 1;
-    if (next < 0) next *= 0.2;
-    if (next > max) next = max + (next - max) * 0.2;
-    setDrag(next);
+    // Mentok di ujung kiri dan kanan.
+    const next = g.from + (e.clientX - g.x) / g.step;
+    g.pos = Math.min(VIDEOS.length - 1, Math.max(0, next));
+    setDrag(g.pos);
   }
 
-  function up(e: React.PointerEvent<HTMLDivElement>) {
+  // Satu-satunya jalan keluar dari geseran: dilepas, dibatalkan, kursor hilang, atau pindah jendela.
+  function finish(time: number) {
     const g = gesture.current;
     gesture.current = null;
-    if (!g?.moved || drag === null) return;
+    if (!g?.moved) return;
+    setDrag(null);
     swiped.current = true;
     // Lemparan cepat diteruskan sedikit ke arah gerakan; jari yang diam dulu tidak dilempar.
-    const speed = e.timeStamp - g.lastT < 80 ? g.speed : 0;
-    const target = Math.round(drag + (speed * 150) / g.step);
-    setDrag(null);
+    const speed = time - g.lastT < 80 ? g.speed : 0;
+    const target = Math.round(g.pos + (speed * 150) / g.step);
     pick(VIDEOS[Math.min(VIDEOS.length - 1, Math.max(0, target))].id);
   }
+
+  useEffect(() => {
+    const away = () => finish(performance.now());
+    window.addEventListener("blur", away);
+    return () => window.removeEventListener("blur", away);
+  });
 
   return (
     <>
@@ -101,10 +108,15 @@ export default function TutorialPlayer() {
         aria-label="Pilih video"
         onPointerDown={down}
         onPointerMove={move}
-        onPointerUp={up}
-        onPointerCancel={() => {
-          gesture.current = null;
-          setDrag(null);
+        onPointerUp={(e) => finish(e.timeStamp)}
+        onPointerCancel={(e) => finish(e.timeStamp)}
+        onLostPointerCapture={(e) => {
+          // Di HP, tombol juga melepas capture saat geseran mulai; itu bukan akhir geseran.
+          if (e.target === e.currentTarget) finish(e.timeStamp);
+        }}
+        // Keluar sebelum geseran dimulai: lupakan saja.
+        onPointerLeave={() => {
+          if (!gesture.current?.moved) gesture.current = null;
         }}
         // Setelah digeser, jangan sampai dihitung juga sebagai ketukan.
         onClickCapture={(e) => {
